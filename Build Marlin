@@ -1,0 +1,47 @@
+# Builds Marlin 2.1.3 for Ender 3 Pro + BTT SKR Mini E3 V3.0 + BLTouch clone
+name: Build Marlin
+
+# workflow_dispatch = runs only when I press the button manually
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # GitHub's free cloud Linux machine that does the compiling
+    runs-on: ubuntu-latest
+    steps:
+      # Download Marlin source code, pinned to version 2.1.3
+      - uses: actions/checkout@v4
+        with:
+          ref: 2.1.3
+
+      # Install Python (needed to install PlatformIO)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # Pull the ready-made example configs for my exact hardware:
+      # Ender-3 Pro on SKR Mini E3 V3.0 (same release version as the source)
+      - name: Fetch example configs
+        run: |
+          BASE="https://raw.githubusercontent.com/MarlinFirmware/Configurations/release-2.1.3/config/examples/Creality/Ender-3%20Pro/BigTreeTech%20SKR%20Mini%20E3%20V3.0"
+          for f in Configuration.h Configuration_adv.h _Bootscreen.h _Statusscreen.h; do
+            curl -fLo "$f" "$BASE/$f"
+          done
+
+      # Turn on BLTouch support and let the probe home the Z axis
+      - name: Enable BLTouch
+        run: |
+          sed -i 's|//#define BLTOUCH|#define BLTOUCH|' Configuration.h
+          sed -i 's|//#define USE_PROBE_FOR_Z_HOMING|#define USE_PROBE_FOR_Z_HOMING|' Configuration.h
+
+      # Install the compiler driver and compile for the STM32G0B1 chip
+      # (that env name is the correct one for SKR Mini E3 V3.0)
+      - run: pip install platformio
+      - run: pio run -e STM32G0B1RE_btt
+
+      # Upload the finished firmware so I can download it
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: .pio/build/STM32G0B1RE_btt/firmware.bin
