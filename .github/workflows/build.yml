@@ -1,0 +1,49 @@
+name: Build Marlin for Ender 3 Pro
+
+on:
+  workflow_dispatch:
+  # Verify changes to this build recipe; ordinary pushes do not start builds.
+  push:
+    branches: [bugfix-2.1.x]
+    paths: ['.github/workflows/build.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+    steps:
+      - name: Check out Marlin 2.1.3
+        uses: actions/checkout@v4
+        with:
+          ref: 1f3bcf236341b088251353026ab3757dd101e4d4
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Marlin 2.1.3 example configuration
+        shell: bash
+        run: |
+          base='https://raw.githubusercontent.com/MarlinFirmware/Configurations/a586268619dcd11103ba7bba742eeed31401d131/config/examples/Creality/Ender-3%20Pro/BigTreeTech%20SKR%20Mini%20E3%203.0/BLTouch'
+          for file in Configuration.h Configuration_adv.h _Bootscreen.h _Statusscreen.h; do
+            curl --fail --silent --show-error --location --retry 3 "$base/$file" --output "Marlin/$file"
+          done
+
+      - name: Build firmware for SKR Mini E3 V3.0
+        run: |
+          python -m pip install 'platformio==6.1.18'
+          pio run -e STM32G0B1RE_btt
+          test -s .pio/build/STM32G0B1RE_btt/firmware.bin
+
+      - name: Upload firmware.bin
+        uses: actions/upload-artifact@v4
+        with:
+          name: ender3-pro-skr-mini-e3-v3-bltouch-marlin-2.1.3
+          path: .pio/build/STM32G0B1RE_btt/firmware.bin
+          if-no-files-found: error
